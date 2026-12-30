@@ -20,6 +20,8 @@ function guardedApps() {
   const list = (Array.isArray(mine) ? mine : S.profile?.apps || []).filter((a) => PLATFORMS[a]);
   return list.length ? list : ["tiktok"];
 }
+/** The Android app opens TikTok, Instagram and YouTube inside OwnIt (0.12+), unless switched off in Settings. */
+function inAppOn(platform) { if (!APP) return false; const st = appStatus(); return String(st.features || "").includes("inapp") && st.inApp !== false && ["tiktok", "instagram", "youtube"].includes(platform); }
 function syncGuardedApps() { if (APP) appCall("setGuardedApps", guardedApps().join(",")); }
 /** Labels for an app id, even one that was removed later. */
 const pfName = (id) => PLATFORMS[id]?.name || APP_CATALOG[id]?.name || (String(id).startsWith("c:") ? String(id).slice(2).split("|")[0] : id);
@@ -194,7 +196,8 @@ const COLOURS = {
   },
 };
 const FONTS = {
-  ownit: { name: "OwnIt", note: "Round and friendly", display: '"Baloo 2", "Figtree", system-ui, sans-serif', body: '"Figtree", "Segoe UI", system-ui, sans-serif', load: "" },
+  ownit: { name: "OwnIt", note: "One calm serif", display: '"Source Serif 4", "Times New Roman", serif', body: '"Source Serif 4", "Times New Roman", serif', load: "" },
+  round: { name: "Round", note: "The old OwnIt look", display: '"Baloo 2", "Figtree", system-ui, sans-serif', body: '"Figtree", "Segoe UI", system-ui, sans-serif', load: "Baloo+2:wght@500;600;700;800" },
   elegant: { name: "Elegant", note: "Serif headings", display: '"Fraunces", Georgia, serif', body: '"Figtree", "Segoe UI", system-ui, sans-serif', load: "Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600" },
   clean: { name: "Clean", note: "One simple font", display: '"Figtree", "Segoe UI", system-ui, sans-serif', body: '"Figtree", "Segoe UI", system-ui, sans-serif', load: "" },
   classic: { name: "Classic", note: "Like a book", display: '"Lora", Georgia, serif', body: '"Lora", Georgia, serif', load: "Lora:wght@400;500;600;700" },
@@ -786,7 +789,7 @@ function launch(p, el, e) {
   if (APP) {
     e?.preventDefault();
     // If the app won't take the search link, open it the simple way: the app itself, with the search copied.
-    navigator.clipboard?.writeText(p.q).catch(() => {});
+    if (!inAppOn(p.platform)) navigator.clipboard?.writeText(p.q).catch(() => {});
     const r = appStartVisit(p.platform, "search", p.q, p.mins, searchLink(p.platform, p.q));
     if (r === "none") appCall("startVisit", p.platform, "search", p.q, p.mins);
   }
@@ -1387,7 +1390,7 @@ function viewHome() {
         <a class="btn btn-gold go-btn" data-action="go" href="${pf.search("")}" target="_blank" rel="noopener"><span class="go-plane" aria-hidden="true">${HOME_ICONS.plane}</span><span class="go-label">Go to ${esc(pf.name)}</span>${ICONS.arrowR}</a>
         <i class="go-spark r" aria-hidden="true"></i>
       </div>
-      ${S.platform === "tiktok" && !String(APP?.status ? (() => { try { return JSON.parse(APP.status()).features; } catch { return ""; } })() : "").includes("autosearch") ? `<p class="go-tip">Your search gets copied. If TikTok opens on its feed, tap ${ICONS.search} and paste.</p>` : ""}
+      ${S.platform === "tiktok" && !inAppOn("tiktok") && !String(APP?.status ? (() => { try { return JSON.parse(APP.status()).features; } catch { return ""; } })() : "").includes("autosearch") ? `<p class="go-tip">Your search gets copied. If TikTok opens on its feed, tap ${ICONS.search} and paste.</p>` : ""}
     </form>
   </div>`;
 }
@@ -2077,7 +2080,7 @@ function viewSettings() {
       ${setting("colour", "Colour", "The main colour of buttons and highlights.", colours,
         ["Tap a colour. OwnIt changes straight away.", "Don't like it? Tap another. <b>Navy</b> is OwnIt's own colour."])}
       ${setting("font", "Font", "The style of the letters.", fonts,
-        ["Tap a font to try it. Each box is written in its own font.", "<b>OwnIt</b> is the original. <b>Clean</b> is the plainest to read."])}
+        ["Tap a font to try it. Each box is written in its own font.", "<b>OwnIt</b> is the calm serif used everywhere. <b>Round</b> is the old OwnIt look."])}
       ${setting("size", "Text size", "Make everything bigger or smaller.", choice("look-size", Object.entries(SIZES).map(([id, [name]]) => [id, name]), L.size),
         ["Tap a size. The pages grow or shrink straight away.", "If words get cut off, go one size down."])}
       ${setting("contrast", "Stronger contrast", "Darker text and clearer lines.", toggle("look-contrast", !!L.contrast, "Stronger contrast"),
@@ -2111,6 +2114,8 @@ function viewSettings() {
         ["Tap <b>Turn on</b> next to anything that is off. OwnIt opens the right page in your phone's settings.", "Find <b>OwnIt</b> in the list if you see one, and switch it on.", "OwnIt brings you back here by itself. The row turns green.", "OwnIt only sees the name of the app that is open. It never sees what is on your screen."])}
       ${setting("guarded", "Apps to guard", "These can only be opened through OwnIt.", `<div class="seg wrap" role="group">${Object.entries(PLATFORMS).map(([id, pf]) => `<button type="button" class="seg-btn" aria-pressed="${guarded.includes(id)}" data-action="toggle-guarded" data-id="${id}"><span class="pf-dot" style="background:${pf.color}"></span>${pf.name}</button>`).join("")}</div>`,
         ["Tap an app to guard it or to stop guarding it. Guarded apps are filled in.", "A guarded app shows “Not so fast” if someone opens it directly, then returns to OwnIt.", "At least one app always stays guarded."])}
+      ${String(st.features || "").includes("inapp") ? setting("inapp", "Open apps inside OwnIt", st.inApp !== false ? "On. TikTok, Instagram and YouTube open here, so you don't need their apps." : "Off. TikTok, Instagram and YouTube open in their own apps.", toggle("set-inapp", st.inApp !== false, "Open apps inside OwnIt"),
+        ["When this is <b>On</b>, a search opens TikTok, Instagram or YouTube right inside OwnIt, with your timer at the top.", "During a search, the endless feeds (For You, Reels, Shorts) take you back to your results.", "The first time, sign in to each one inside OwnIt. You stay signed in after that.", "Turn this <b>Off</b> to use the real apps instead."], true) : ""}
       ${setting("link", "Search link", store.get("ownit.link.tiktok", null) ? "Using the link style you tested on this phone." : "If TikTok opens without your search, test which link works.", `<button class="btn btn-outline" data-action="lt-open">Test search links</button>`,
         ["Tap <b>Test search links</b>.", "Tap <b>Try it</b> on a style. TikTok opens for one minute.", "Come back to OwnIt and answer: did TikTok show results for your search?", "Tap <b>Yes, use this</b> on the first style that works. OwnIt remembers it."])}
       ${viewShortsSetting(st)}
@@ -2317,10 +2322,10 @@ function lpArt(kind) {
       </div>`;
     case "compare":
       return `<div class="art-compare">
-        <div class="art-post a"><i></i><b>♥ 12.4k</b></div>
-        <div class="art-post b"><i></i><b>♥ 8.9k</b></div>
-        <div class="art-post c"><i></i><b>♥ 21k</b></div>
-        <div class="art-you"><span>Your Tuesday</span><b>♥ 3</b></div>
+        <div class="art-post a"><i></i><b>12.4k likes</b></div>
+        <div class="art-post b"><i></i><b>8.9k likes</b></div>
+        <div class="art-post c"><i></i><b>21k likes</b></div>
+        <div class="art-you"><span>Your Tuesday</span><b>3 likes</b></div>
       </div>`;
     case "overload": {
       const chips = ["Breaking news", "10 life hacks", "Top 5 gadgets", "Hot take", "Must-watch", "New trend", "Everyone's talking", "You won't believe", "Quick tip", "Viral now", "Just in", "Hidden fact"];
@@ -2352,14 +2357,14 @@ const tickerBand = (items) => {
 };
 
 // The six scenes of "does this sound familiar": one big word and one colour each.
-const LP_SCENES = [["3 HOURS", "#F7D774"], ["FOCUS", "#A9BCF5"], ["COMPARE", "#F5A9C0"], ["NOISE", "#8ED8C0"], ["HABIT", "#C8B0F0"], ["TOGETHER", "#F5A58C"]];
+const LP_SCENES = [["3 HOURS", "#E6E1D3"], ["FOCUS", "#DDD8C8"], ["COMPARE", "#E6E1D3"], ["NOISE", "#DDD8C8"], ["HABIT", "#E6E1D3"], ["TOGETHER", "#DDD8C8"]];
 
 /** Dot: the dot from the OwnIt logo, as a small character. He acts out every scene of the story. */
 function lpRig() {
   const N = "#12224A", M = "#F2EFE6";
   const eye = (x) => `<g class="d-eye"><ellipse cx="${x}" cy="158" rx="14" ry="16" fill="#fff"/><circle class="d-pupil" cx="${x}" cy="160" r="6.5" fill="${N}"/><rect class="d-lid" x="${x - 16}" y="140" width="32" height="20" fill="${N}"/><rect class="d-blink" x="${x - 16}" y="140" width="32" height="20" fill="${N}"/></g>`;
   const pill = (x, y, w, t, dot) => `<rect x="${x}" y="${y}" width="${w}" height="28" rx="14" fill="${N}"/>${dot ? `<circle cx="${x + 15}" cy="${y + 14}" r="5" fill="${dot}"/>` : ""}<text x="${x + (dot ? 27 : 14)}" y="${y + 18.5}" fill="#fff" font-size="12" font-weight="700">${t}</text>`;
-  const photo = (x, y, r, a, b, likes) => `<g transform="rotate(${r} ${x + 36} ${y + 46})"><g class="d-float"><rect x="${x}" y="${y}" width="72" height="92" rx="12" fill="#fff"/><rect x="${x + 7}" y="${y + 7}" width="58" height="58" rx="8" fill="url(#${a})"/><text x="${x + 9}" y="${y + 82}" fill="#E1306C" font-size="11" font-weight="700">♥ ${likes}</text></g></g>`;
+  const photo = (x, y, r, a, b, likes) => `<g transform="rotate(${r} ${x + 36} ${y + 46})"><g class="d-float"><rect x="${x}" y="${y}" width="72" height="92" rx="12" fill="#fff"/><rect x="${x + 7}" y="${y + 7}" width="58" height="58" rx="8" fill="url(#${a})"/><text x="${x + 9}" y="${y + 82}" fill="#E1306C" font-size="11" font-weight="700">${likes} likes</text></g></g>`;
   const mini = (x, look) => `<g class="d-float"><circle cx="${x}" cy="214" r="30" fill="${N}"/><ellipse cx="${x - 10}" cy="208" rx="7" ry="8" fill="#fff"/><ellipse cx="${x + 10}" cy="208" rx="7" ry="8" fill="#fff"/><circle cx="${x - 10 + look}" cy="212" r="3.4" fill="${N}"/><circle cx="${x + 10 + look}" cy="212" r="3.4" fill="${N}"/><rect x="${x - 9}" y="226" width="18" height="26" rx="4" fill="#fff" stroke="${N}" stroke-width="3"/></g>`;
   const chips = ["Breaking", "Top 10", "Hot take", "Viral", "Just in", "Must-watch"];
   return `
@@ -2397,7 +2402,7 @@ function lpRig() {
     <g class="pr s1 d-ping" style="--i:0">${pill(8, 96, 112, "New message", "#F28D7C")}</g>
     <g class="pr s1 d-ping" style="--i:1">${pill(206, 44, 104, "3 new likes", "#F7D774")}</g>
     <g class="pr s1 d-ping" style="--i:2">${pill(214, 118, 100, "Tagged you", "#8ED8C0")}</g>
-    <g class="pr s2 d1">${pill(196, 236, 58, "♥ 3", "")}</g>
+    <g class="pr s2 d1">${pill(190, 236, 66, "3 likes", "")}</g>
     <g class="pr s3 d1">${pill(184, 250, 128, "800+ posts today", "")}</g>
     <g class="pr s4"><g transform="rotate(14 276 244)"><rect x="258" y="216" width="36" height="56" rx="8" fill="#fff" stroke="${N}" stroke-width="5"/><circle class="d-buzz" cx="276" cy="232" r="5" fill="#F28D7C"/></g></g>
     <g class="pr s4 d1">${pill(14, 64, 98, "205× today", "")}</g>
@@ -2443,7 +2448,7 @@ function lpHow() {
         </div>
         <div class="hp-view hp-check">
           <b class="hp-q"><span>Welcome</span> back.</b>
-          <div class="hp-ans yes"><i>✓</i>easy injera recipe</div>
+          <div class="hp-ans yes"><i>${ICONS.check}</i>easy injera recipe</div>
           <div class="hp-ans">5 min, on purpose</div>
         </div>
         <div class="hp-view hp-win"><span class="hp-mark big">${ICONS.logo}</span><b>Loop broken.</b></div>
@@ -3174,7 +3179,7 @@ const actions = {
     const p = { kind: "search", q, mins: S.minutes, platform: S.platform };
     if (startPause(p)) { e.preventDefault(); return; }
     // Once: ask to switch on the backup that types the search in when TikTok shows its feed instead.
-    if (APP && p.platform === "tiktok") {
+    if (APP && p.platform === "tiktok" && !inAppOn("tiktok")) {
       const st = appStatus();
       if (String(st.features || "").includes("autosearch") && !st.shortsOn && !store.get("ownit.autoAsked", false)) { store.set("ownit.autoAsked", true); e.preventDefault(); S.autoAsk = p; render(); return; }
     }
@@ -3236,6 +3241,7 @@ const actions = {
     const id = el.dataset.id, name = pfName(id);
     saveApps((S.profile?.apps || []).filter((x) => x !== id), `${name} removed.`);
   },
+  "set-inapp"(el) { appCall("setInApp", el.dataset.id === "on"); render(); },
   "set-shorts"(el) { store.set("ownit.shortsChosen", true); appCall("setHideShorts", el.dataset.id === "on"); render(); },
   "shorts-settings"() { appCall("openAccessibilitySettings"); },
   "set-quiet"(el) { store.set("ownit.quiet", { ...quietSet(), on: el.dataset.id === "on" }); render(); },
